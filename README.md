@@ -20,7 +20,8 @@ This is an unofficial project. It is not affiliated with or endorsed by Autodesk
 1. In Fusion, turn on the MCP server under **Preferences > General > API > Fusion MCP Server**.
 2. In Claude Desktop, turn off the **Autodesk Fusion** extension if you have it. Otherwise Claude sees every
    Fusion tool twice.
-3. Build the extension as described under [Development](#development), then open the `.mcpb` file with Claude Desktop.
+3. Download the `.mcpb` file from the [latest release](https://github.com/arkane-systems/claude-fusion-bridge/releases/latest)
+   and open it with Claude Desktop.
 4. Restart Claude Desktop once after you have first used the extension with Fusion open. The bridge learns Fusion's
    tools from Fusion itself and remembers them, but Claude Desktop reads the list only when it starts. Until then,
    Claude uses Fusion through two stand-in tools.
