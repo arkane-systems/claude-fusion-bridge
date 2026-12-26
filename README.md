@@ -21,8 +21,9 @@ This is an unofficial project. It is not affiliated with or endorsed by Autodesk
 2. In Claude Desktop, turn off the **Autodesk Fusion** extension if you have it. Otherwise Claude sees every
    Fusion tool twice.
 3. Build the extension as described under [Development](#development), then open the `.mcpb` file with Claude Desktop.
-4. **Start a conversation with Fusion open, once.** The bridge learns Fusion's tools from Fusion itself, and
-   remembers them from then on.
+4. Restart Claude Desktop once after you have first used the extension with Fusion open. The bridge learns Fusion's
+   tools from Fusion itself and remembers them, but Claude Desktop reads the list only when it starts. Until then,
+   Claude uses Fusion through two stand-in tools.
 
 If Fusion uses a port other than 27182, set it in the extension's settings.
 
@@ -31,12 +32,13 @@ with Fusion; reports are welcome.
 
 ## Tools
 
-All of Fusion's own tools and resources are passed through unchanged. The bridge adds two:
+All of Fusion's own tools and resources are passed through unchanged. The bridge adds these:
 
 | Tool | What it does |
 |---|---|
 | `fusion_status` | Checks whether Fusion is running and reachable, and refreshes the list of tools. Never starts Fusion. |
 | `fusion_launch` | Starts Fusion and waits up to 50 seconds for its MCP server. |
+| `fusion_tools`, `fusion_call` | Describe and call Fusion's tools by name. Listed only until the bridge has learned Fusion's own tools. |
 
 ## How it works
 
@@ -45,8 +47,8 @@ dependencies beyond Node.js, which Claude Desktop provides, and it makes no othe
 
 **Tool list.** Fusion's tool and resource lists are saved in `claude-fusion-bridge/catalogue.json`, in your user
 cache folder (`%LOCALAPPDATA%` on Windows, `~/Library/Caches` on macOS). Claude gets the saved lists while Fusion
-is closed. They are refreshed whenever Fusion is reachable, so a Fusion update brings its new tools with it. A
-conversation that is already open may not pick up the change.
+is closed. They are refreshed whenever Fusion is reachable, so a Fusion update brings its new tools with it. Claude
+Desktop shows them after its next restart.
 
 **Retries.** A request is sent again only when Fusion certainly didn't run it, which is the case when a restarted
 Fusion refuses the old session. If the connection fails after a request was sent, the bridge reports that the

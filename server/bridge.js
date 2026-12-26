@@ -29,20 +29,64 @@ const LOCAL_TOOLS = [
   },
 ];
 
+// Listed only while Fusion's own tools are unknown. Claude Desktop reads the tool
+// list once, when it starts, and ignores later change notices. Without these, the
+// first run could start Fusion but not use it. (Observed with version 20.3155.1.)
+const STAND_IN_TOOLS = [
+  {
+    name: 'fusion_tools',
+    title: 'Describe Fusion tools',
+    description:
+      "Describe Fusion's own tools when they are not in your tool list. Without a name, lists them. With a name, returns " +
+      'that tool\'s full description and input schema; read this before using the tool through fusion_call.',
+    inputSchema: {
+      type: 'object',
+      properties: { name: { type: 'string', description: 'The Fusion tool to describe in full' } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'fusion_call',
+    title: 'Use a Fusion tool',
+    description:
+      "Call one of Fusion's own tools when it is not in your tool list. Use fusion_tools first to get its input schema. " +
+      'If the tool is in your tool list, call it directly instead.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The Fusion tool to call' },
+        arguments: { type: 'object', description: "Arguments matching that tool's input schema" },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+  },
+];
+
 const INSTRUCTIONS =
   'Tools for Autodesk Fusion, which may or may not be running. The bridge connects to Fusion on the first call that ' +
   'needs it. If a tool reports that Fusion is not running, use fusion_launch if the user wants to work in Fusion. If ' +
-  'only fusion_status and fusion_launch are listed, the other tools appear once Fusion has been reached for the first time.';
+  'fusion_call is listed, Fusion\'s own tools were not known when the list was made: once Fusion is running, use ' +
+  'fusion_tools and fusion_call to reach them.';
 
 const PREFERENCE = 'Preferences > General > API > Fusion MCP Server';
 
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: value }], ...(isError && { isError }) });
+
+/** Turn a fusion_call into the call it stands for, keeping _meta (progress tokens) in place. */
+function unwrapCall({ arguments: call, ...rest }) {
+  if (typeof call?.name !== 'string') throw Object.assign(new Error('fusion_call needs the name of a tool'), { code: -32602 });
+  return { ...rest, name: call.name, arguments: call.arguments ?? {} };
+}
 
 export class Bridge {
   #inFlight = new Map();
   #refreshing = null;
   #refreshedAt = -Infinity;
   #launching = null;
+  #listed = new Set(); // Fusion tools in the last list the client was given
   #launchedAt = -Infinity;
 
   constructor({ upstream, catalogue, fusion, send, serverInfo, timing = {} }) {
@@ -104,9 +148,10 @@ export class Bridge {
         return { result: {} };
       case 'tools/list': {
         await this.#prepareLists();
-        const names = new Set(LOCAL_TOOLS.map((tool) => tool.name));
+        const names = new Set([...LOCAL_TOOLS, ...STAND_IN_TOOLS].map((tool) => tool.name));
         const remote = (this.catalogue.tools ?? []).filter((tool) => !names.has(tool.name));
-        return { result: { tools: [...LOCAL_TOOLS, ...remote] } };
+        this.#listed = new Set(remote.map((tool) => tool.name));
+        return { result: { tools: [...LOCAL_TOOLS, ...(remote.length ? remote : STAND_IN_TOOLS)] } };
       }
       case 'resources/list':
         await this.#prepareLists();
@@ -118,8 +163,9 @@ export class Bridge {
       case 'tools/call':
         if (params.name === 'fusion_status') return { result: await this.#status() };
         if (params.name === 'fusion_launch') return { result: await this.#launch(signal) };
+        if (params.name === 'fusion_tools') return { result: await this.#describe(params.arguments?.name) };
         try {
-          return await this.#forward(method, params, signal);
+          return await this.#forward(method, params.name === 'fusion_call' ? unwrapCall(params) : params, signal);
         } catch (error) {
           // A tool result, not a protocol error, so that Claude reads it and can act on it.
           if (error instanceof UpstreamError) return { result: text(await this.#explain(error), true) };
@@ -197,11 +243,34 @@ export class Bridge {
     return text(this.#ready());
   }
 
+  async #describe(name) {
+    if (!this.catalogue.tools) {
+      try {
+        await this.#refresh();
+      } catch (error) {
+        const reason = error instanceof UpstreamError ? await this.#explain(error) : error.message;
+        return text(`Fusion's tools are not known yet. ${reason}`, true);
+      }
+    }
+    if (!name) {
+      const lines = this.catalogue.tools.map((tool) => `- ${tool.name}: ${(tool.description ?? '').split('\n')[0]}`);
+      return text(`${lines.join('\n')}\n\nCall fusion_tools again with a name for that tool's full description and input schema.`);
+    }
+    const tool = this.catalogue.tools.find((candidate) => candidate.name === name);
+    if (!tool) return text(`Fusion has no tool called ${name}. Call fusion_tools without a name to list them.`, true);
+    return text(`${tool.description ?? ''}\n\nInput schema:\n${JSON.stringify(tool.inputSchema)}`);
+  }
+
   #ready() {
-    const names = (this.catalogue.tools ?? []).map((tool) => tool.name).join(', ');
+    const tools = (this.catalogue.tools ?? []).map((tool) => tool.name);
+    const names = tools.join(', ');
+    const unlisted = tools.some((name) => !this.#listed.has(name));
     return (
-      `Autodesk Fusion is running and its MCP server is available on port ${this.upstream.port}. Fusion tools: ${names}. ` +
-      'If those are not in your tool list yet, the user may need to start a new conversation.'
+      `Autodesk Fusion is running and its MCP server is available on port ${this.upstream.port}. Fusion tools: ${names}.` +
+      (unlisted
+        ? ' Any that are not in your tool list can be used now through fusion_tools and fusion_call, if you have those. ' +
+          'They will be listed directly after Claude Desktop is next restarted.'
+        : '')
     );
   }
 

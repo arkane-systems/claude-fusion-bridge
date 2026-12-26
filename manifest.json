@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "claude-fusion-bridge",
   "display_name": "Fusion Bridge (on demand)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Work in Autodesk Fusion from Claude, without needing Fusion to be running when Claude starts.",
-  "long_description": "An unofficial replacement for the Autodesk Fusion extension. It connects to the MCP server built into Fusion only when a conversation needs it, reconnects by itself after Fusion restarts, and explains what is wrong when Fusion isn't available.\n\nThe Fusion MCP server must be turned on in Fusion under Preferences > General > API > Fusion MCP Server. Fusion must have been running with this extension at least once before its tools can be listed.\n\nTurn off the Autodesk Fusion extension when using this one, or Claude will see every Fusion tool twice.\n\nNot affiliated with or endorsed by Autodesk.",
+  "long_description": "An unofficial replacement for the Autodesk Fusion extension. It connects to the MCP server built into Fusion only when a conversation needs it, reconnects by itself after Fusion restarts, and explains what is wrong when Fusion isn't available.\n\nThe Fusion MCP server must be turned on in Fusion under Preferences > General > API > Fusion MCP Server. Until the extension has reached Fusion once and Claude Desktop has been restarted, Claude uses Fusion's tools through two stand-in tools.\n\nTurn off the Autodesk Fusion extension when using this one, or Claude will see every Fusion tool twice.\n\nNot affiliated with or endorsed by Autodesk.",
   "author": {
     "name": "Arkane Systems",
     "url": "https://github.com/arkane-systems"
@@ -36,6 +36,14 @@
     {
       "name": "fusion_launch",
       "description": "Start Fusion and wait for its MCP server"
+    },
+    {
+      "name": "fusion_tools",
+      "description": "Describe Fusion's tools, until they are listed directly"
+    },
+    {
+      "name": "fusion_call",
+      "description": "Call a Fusion tool by name, until they are listed directly"
     }
   ],
   "tools_generated": true,

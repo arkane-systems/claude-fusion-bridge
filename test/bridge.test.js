@@ -10,6 +10,7 @@ import { freePort, MockFusion, RESOURCES, TOOLS, until } from './mock-fusion.js'
 
 const REMOTE = TOOLS.map((tool) => tool.name);
 const LOCAL = ['fusion_status', 'fusion_launch'];
+const STAND_INS = ['fusion_tools', 'fusion_call'];
 
 let mock, port, directory, sent, fusion, bridge, nextId;
 
@@ -58,8 +59,8 @@ test('initialize succeeds without Fusion and echoes a supported protocol version
   assert.equal((await ask('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
 });
 
-test('with Fusion closed and nothing saved, only the local tools are listed', async () => {
-  assert.deepEqual(await listNames(), LOCAL);
+test('with Fusion closed and nothing saved, the stand-ins are listed', async () => {
+  assert.deepEqual(await listNames(), [...LOCAL, ...STAND_INS]);
   assert.deepEqual((await ask('resources/list')).result.resources, []);
 });
 
@@ -81,7 +82,7 @@ test('a later session lists saved tools while Fusion is closed', async () => {
 test('a damaged cache file is ignored', async () => {
   await writeFile(path.join(directory, 'catalogue.json'), '{"tools": [tru');
   await newBridge();
-  assert.deepEqual(await listNames(), LOCAL);
+  assert.deepEqual(await listNames(), [...LOCAL, ...STAND_INS]);
 });
 
 test('a changed tool list is announced once and saved', async () => {
@@ -226,6 +227,27 @@ test('fusion_launch reports a failure to start', async () => {
   const result = await call('fusion_launch');
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /Could not find/);
+});
+
+test('a client that never re-reads its tool list can still use Fusion on the first run', async () => {
+  await listNames(); // Fusion closed, nothing saved; the only list this client ever reads
+  assert.match((await call('fusion_tools')).content[0].text, /not known yet.*not running/s);
+  fusion.launch = async () => mock.start(port);
+  assert.match((await call('fusion_launch')).content[0].text, /through fusion_tools and fusion_call/);
+  assert.match((await call('fusion_tools')).content[0].text, /- fusion_mcp_execute: Execute/);
+  assert.match((await call('fusion_tools', { name: 'fusion_mcp_execute' })).content[0].text, /Input schema:\n{"type":"object"}/);
+  assert.equal((await call('fusion_tools', { name: 'nope' })).isError, true);
+
+  const inner = { name: 'fusion_mcp_execute', arguments: { x: 1 } };
+  const { result } = await ask('tools/call', { name: 'fusion_call', arguments: inner, _meta: { progressToken: 7 } });
+  assert.deepEqual(JSON.parse(result.content[0].text), { ...inner, _meta: { progressToken: 7 } });
+  assert.equal((await ask('tools/call', { name: 'fusion_call', arguments: {} })).error.code, -32602);
+});
+
+test('fusion_status does not mention the stand-ins once Fusion tools are listed', async () => {
+  await mock.start(port);
+  await listNames();
+  assert.doesNotMatch((await call('fusion_status')).content[0].text, /fusion_call/);
 });
 
 test('unknown methods get the standard error', async () => {
