@@ -1,0 +1,16 @@
+{
+  "name": "claude-fusion-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Claude Desktop extension that connects to Autodesk Fusion's MCP server only when it is needed",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=4 test/bridge.test.js test/stdio.test.js test/upstream.test.js",
+    "smoke": "node scripts/live-smoke.js",
+    "pack": "node scripts/pack.js"
+  }
+}
